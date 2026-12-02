@@ -359,6 +359,7 @@ $('copy').onclick=async()=>{
 $('save').onclick=async()=>{
   const f=files.find(x=>x.id===view);
   const name=(f?base(f.name):'conversion')+'.md';
+  if(!downloads){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('out').value],{type:'text/markdown'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);$('msg').textContent='Téléchargé : '+name;return}
   try{await downloads.save({filename:name,data:$('out').value});$('msg').textContent='Enregistré : '+name}
   catch(e){$('msg').textContent='Téléchargement annulé'}
 };
@@ -376,7 +377,7 @@ $('grant').onclick=async()=>{
 
 (async()=>{
   try{
-    const c=window.claude;if(!c?.use)return;
+    const c=window.claude;if(!c?.use){$('save').hidden=false;return}
     desk=await c.use('desktop');
     if(desk?.fs){
       desk.app.dock.setIcon(drawIcon()).catch(()=>{});
