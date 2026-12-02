@@ -4,6 +4,8 @@ Petite app Mac pour convertir des documents en Markdown avec [MarkItDown](https:
 
 Tu glisses tes fichiers à gauche, le Markdown sort à droite.
 
+**Essayer en ligne :** https://scho2x.github.io/markitdown-app/ (version navigateur, conversion simplifiée)
+
 ## Ce que ça fait
 
 - Convertit PDF, Word (.docx), Excel (.xlsx, .xls), PowerPoint (.pptx), CSV, HTML, JSON, TXT…
