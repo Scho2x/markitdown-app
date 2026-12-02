@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convertisseur Markdown</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil de travail, sobre, précis, rien de décoratif.
+   IDEA: un poste de conversion — bac d'entrée à gauche, bande de sortie à droite.
+   PICTURE: l'outil lui-même : zone de dépôt et panneau Markdown, visibles dès l'ouverture.
+   COLOUR and TYPE: acier #d5dbe0, noir, blanc, rouge signal #e8251a ; Inter Tight + Inter, mono pour la sortie.
+   LAYOUT: deux colonnes 5/7, empilées sous 860px. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef1f3,#16191c);--panel:light-dark(#ffffff,#1f2327);--steel:light-dark(#d5dbe0,#2a2f34);
+  --ink:light-dark(#0d0f10,#eef1f3);--mute:light-dark(#5b646c,#9aa4ad);--line:light-dark(#c3cad0,#3a4047);
+  --red:#e8251a;--ok:light-dark(#1d7a3a,#5fd086)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1{font:700 clamp(28px,4vw,40px)/1.05 "Inter Tight",Inter,sans-serif;margin:0;text-wrap:balance}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:28px max(4vw,16px) 18px}
+.top p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;padding:0 max(4vw,16px) 32px;max-width:1400px;margin:0 auto}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.drop{margin:14px;border:2px dashed var(--line);border-radius:12px;background:var(--steel);min-height:220px;
+  display:grid;place-items:center;text-align:center;padding:24px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop.on{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--steel))}
+.drop strong{display:block;font:600 20px/1.2 "Inter Tight",Inter,sans-serif;margin:10px 0 4px}
+.drop span{color:var(--mute);font-size:14px}
+.drop svg{width:54px;height:54px}
+.fmt{padding:0 16px 10px;color:var(--mute);font-size:13px}
+.list{list-style:none;margin:0;padding:0 8px 10px;overflow:auto;max-height:46vh}
+.list li{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer}
+.list li:hover,.list li.sel{background:var(--steel)}
+.list .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.list .st{font-size:13px;white-space:nowrap;color:var(--mute)}
+.st.ok{color:var(--ok)}.st.err,.st.warn{color:var(--red)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.bar .t{font:600 16px "Inter Tight",Inter,sans-serif;flex:1 1 160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button,select{font:500 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+textarea{flex:1;min-height:58vh;width:100%;border:0;resize:none;padding:16px 18px;background:var(--panel);color:var(--ink);
+  font:14px/1.6 "JetBrains Mono",ui-monospace,monospace}
+textarea:focus{outline:none}
+.note{padding:8px 14px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.warnbox{margin:0 14px 12px;padding:10px 12px;border-left:3px solid var(--red);background:var(--steel);font-size:14px;display:none}
+.empty{color:var(--mute);padding:4px 18px 14px;font-size:14px}
+.engine{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 max(4vw,16px) 16px;padding:10px 14px;border-radius:12px;
+  background:var(--panel);border:1px solid var(--line);font-size:14px;max-width:1400px}
+.engine .dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
+.engine.real .dot{background:var(--ok)}.engine.bad .dot{background:var(--red)}
+.engine b{font-weight:600}.engine .txt{flex:1 1 280px}
+.engine code{font:13px "JetBrains Mono",monospace;background:var(--steel);padding:2px 6px;border-radius:5px}
+.opt{display:flex;gap:8px;align-items:center;padding:0 16px 12px;font-size:14px;color:var(--mute)}
+.opt input{width:18px;height:18px;accent-color:var(--red)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Fichier → Markdown</h1>
+    <p>Dépose tes documents à gauche, récupère le Markdown à droite. Tout est converti dans ton navigateur : rien n'est envoyé ailleurs.</p>
+  </div>
+  <button id="install" hidden>Installer comme app Mac</button>
+</header>
+<div class="engine" id="engine"><span class="dot"></span><span class="txt" id="engtxt">Moteur : conversion dans le navigateur (version simplifiée). Pour le vrai MarkItDown, installe la page comme app Mac.</span><button id="grant" hidden>Autoriser MarkItDown</button><button id="opendir" hidden>Ouvrir le dossier Markdown</button></div>
+
+<main class="grid">
+  <section class="card" aria-label="Fichiers à convertir">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choisir ou déposer des fichiers">
+      <div>
+        <svg viewBox="0 0 54 54" aria-hidden="true"><rect x="9" y="5" width="30" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M15 16h18M15 23h18M15 30h11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="40" cy="40" r="10" fill="#e8251a"/><path d="M40 35v10M35 40h10" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <strong>Dépose tes fichiers ici</strong>
+        <span>ou clique pour les choisir — plusieurs à la fois</span>
+      </div>
+    </div>
+    <input type="file" id="pick" multiple hidden>
+    <div class="fmt">PDF · Word (.docx) · Excel (.xlsx, .xls, .ods) · PowerPoint (.pptx) · CSV · HTML · JSON · TXT</div>
+    <label class="opt" id="optwrap" hidden><input type="checkbox" id="savemd" checked> Enregistrer aussi chaque .md dans le dossier Bureau › Markdown</label>
+    <ul class="list" id="list"></ul>
+    <div class="empty" id="empty">Aucun fichier pour l'instant.</div>
+  </section>
+
+  <section class="card" aria-label="Résultat Markdown">
+    <div class="bar">
+      <span class="t" id="title">Résultat</span>
+      <select id="view" aria-label="Fichier affiché"><option value="all">Tous les fichiers</option></select>
+      <button id="copy" class="pri" disabled>Copier</button>
+      <button id="save" disabled hidden>Télécharger .md</button>
+      <button id="reveal" hidden>Voir dans le Finder</button>
+      <button id="clear" disabled>Vider</button>
+    </div>
+    <div class="warnbox" id="warn"></div>
+    <textarea id="out" readonly spellcheck="false" placeholder="Le Markdown apparaîtra ici."></textarea>
+    <div class="note"><span id="stat">—</span><span id="msg" role="status"></span></div>
+  </section>
+</main>
+
+<script>
+{
+const CDN={
+  pdf:"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+  pdfw:"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
+  mammoth:"https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js",
+  turndown:"https://cdn.jsdelivr.net/npm/turndown@7.2.0/dist/turndown.js",
+  gfm:"https://cdn.jsdelivr.net/npm/turndown-plugin-gfm@1.0.2/dist/turndown-plugin-gfm.js",
+  xlsx:"https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+  jszip:"https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+};
+const loaded={};
+const load=k=>loaded[k]||(loaded[k]=new Promise((ok,ko)=>{const s=document.createElement('script');s.src=CDN[k];s.onload=ok;s.onerror=()=>{delete loaded[k];ko(new Error("Bibliothèque introuvable (connexion Internet ?)"))};document.head.appendChild(s)}));
+
+const $=id=>document.getElementById(id);
+const files=[];let view='all',uid=0,downloads=null;
+
+/* ---------- Convertisseurs ---------- */
+let td=null;
+async function turndown(){
+  if(td)return td;
+  await load('turndown');await load('gfm');
+  td=new TurndownService({headingStyle:'atx',codeBlockStyle:'fenced',bulletListMarker:'-'});
+  td.use(turndownPluginGfm.gfm);td.remove(['script','style']);
+  return td;
+}
+const cell=v=>String(v??'').replace(/\|/g,'\\|').replace(/\r?\n/g,' ').trim();
+function table(rows){
+  rows=rows.map(r=>r.map(cell));
+  while(rows.length&&rows[rows.length-1].every(c=>!c))rows.pop();
+  if(!rows.length)return '*(vide)*';
+  let w=Math.max(...rows.map(r=>{let n=r.length;while(n&&!r[n-1])n--;return n}));
+  if(!w)return '*(vide)*';
+  rows=rows.map(r=>{const a=r.slice(0,w);while(a.length<w)a.push('');return a});
+  const line=r=>'| '+r.join(' | ')+' |';
+  return [line(rows[0]),'| '+Array(w).fill('---').join(' | ')+' |',...rows.slice(1).map(line)].join('\n');
+}
+function parseCSV(t){
+  const first=t.split(/\r?\n/)[0]||'';
+  const d=[';','\t',','].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
+  const rows=[];let r=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c=='"')q=true;else if(c==d){r.push(f);f=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;r.push(f);rows.push(r);r=[];f=''}
+    else f+=c}
+  if(f||r.length){r.push(f);rows.push(r)}
+  return rows;
+}
+async function pdfToMd(buf){
+  await load('pdfw');await load('pdf');
+  const doc=await pdfjsLib.getDocument({data:buf}).promise;
+  const out=[];let chars=0;
+  for(let p=1;p<=doc.numPages;p++){
+    const page=await doc.getPage(p);const tc=await page.getTextContent();
+    const items=tc.items.filter(i=>i.str!==undefined&&i.str.trim()!=='');
+    const sizes=items.map(i=>Math.abs(i.transform[3])||i.height).sort((a,b)=>a-b);
+    const med=sizes[Math.floor(sizes.length/2)]||10;
+    const lines=[];
+    for(const it of items){
+      const y=it.transform[5],x=it.transform[4],sz=Math.abs(it.transform[3])||it.height||med;
+      let L=lines.find(l=>Math.abs(l.y-y)<Math.max(2,sz*.35));
+      if(!L){L={y,sz:0,items:[]};lines.push(L)}
+      L.items.push({x,w:it.width,s:it.str,sz});L.sz=Math.max(L.sz,sz);
+    }
+    lines.sort((a,b)=>b.y-a.y);
+    const txt=[];let prevY=null,prevSz=med;
+    for(const L of lines){
+      L.items.sort((a,b)=>a.x-b.x);
+      let s='',end=null;
+      for(const it of L.items){
+        if(end!==null){const gap=it.x-end;
+          if(gap>it.sz*1.5)s+='   ';else if(gap>it.sz*.15&&!s.endsWith(' ')&&!it.s.startsWith(' '))s+=' '}
+        s+=it.s;end=it.x+it.w}
+      s=s.replace(/\s+$/,'');chars+=s.length;
+      if(prevY!==null&&prevY-L.y>Math.max(prevSz,L.sz)*1.9)txt.push('');
+      if(L.sz>med*1.45&&s.length<120)s=(L.sz>med*1.9?'# ':'## ')+s.trim();
+      txt.push(s);prevY=L.y;prevSz=L.sz;
+    }
+    out.push((doc.numPages>1?`<!-- Page ${p} -->\n`:'')+txt.join('\n'));
+  }
+  return {md:out.join('\n\n'),warn:chars<20?"Presque aucun texte trouvé : ce PDF est probablement un scan (image). Il faudrait un OCR.":''};
+}
+async function docxToMd(buf){
+  await load('mammoth');const r=await mammoth.convertToHtml({arrayBuffer:buf});
+  return {md:(await turndown()).turndown(r.value)};
+}
+async function sheetToMd(buf){
+  await load('xlsx');const wb=XLSX.read(buf,{type:'array'});
+  return {md:wb.SheetNames.map(n=>`## ${n}\n\n`+table(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}))).join('\n\n')};
+}
+async function pptxToMd(buf){
+  await load('jszip');const zip=await JSZip.loadAsync(buf);
+  const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>+a.match(/\d+/)[0]-+b.match(/\d+/)[0]);
+  const A='http://schemas.openxmlformats.org/drawingml/2006/main',P='http://schemas.openxmlformats.org/presentationml/2006/main';
+  const out=[];
+  for(const [i,n] of names.entries()){
+    const x=new DOMParser().parseFromString(await zip.file(n).async('string'),'application/xml');
+    let title='';const body=[];
+    for(const sp of x.getElementsByTagNameNS(P,'sp')){
+      const ph=sp.getElementsByTagNameNS(P,'ph')[0];const isT=ph&&/title/i.test(ph.getAttribute('type')||'');
+      const paras=[...sp.getElementsByTagNameNS(A,'p')].map(p=>[...p.getElementsByTagNameNS(A,'t')].map(t=>t.textContent).join('').trim()).filter(Boolean);
+      if(isT&&!title)title=paras.join(' ');else body.push(...paras.map(t=>'- '+t));
+    }
+    for(const tbl of x.getElementsByTagNameNS(A,'tbl'))
+      body.push('',table([...tbl.getElementsByTagNameNS(A,'tr')].map(tr=>[...tr.getElementsByTagNameNS(A,'tc')].map(tc=>[...tc.getElementsByTagNameNS(A,'t')].map(t=>t.textContent).join(' ')))));
+    out.push(`## Diapo ${i+1}${title?' — '+title:''}\n\n`+body.join('\n'));
+  }
+  return {md:out.join('\n\n')};
+}
+/* ---------- Vrai MarkItDown (app Mac installée) ---------- */
+let desk=null,real=false,bin=null,home='',tmp='',outDir='';
+function run(cmd,args){
+  return new Promise((ok,ko)=>{
+    let err='',done=false;
+    const p=desk.childProcess.spawn(cmd,args);
+    const t=setTimeout(()=>{p.kill('SIGKILL').catch(()=>{});if(!done){done=true;ko(new Error("Trop long (plus de 3 minutes)"))}},180000);
+    p.stderr.on('data',c=>{err+=c});
+    p.on('error',e=>{if(!done){done=true;clearTimeout(t);ko(e)}});
+    p.on('close',code=>{if(!done){done=true;clearTimeout(t);ok({code,err})}});
+  });
+}
+async function freePath(dir,name){
+  let p=`${dir}/${name}.md`,i=2;
+  while(await desk.fs.exists(p))p=`${dir}/${name} (${i++}).md`;
+  return p;
+}
+async function realConvert(file){
+  const dir=`${tmp}/markitdown-app-${Date.now()}-${uid}`;
+  await desk.fs.mkdir(dir,{recursive:true});
+  const inP=`${dir}/${file.name.replace(/[\/\\:]/g,'_')}`,outP=`${dir}/resultat.md`;
+  try{
+    await desk.fs.writeFile(inP,new Uint8Array(await file.arrayBuffer()));
+    const r=await run(bin,[inP,'-o',outP]);
+    if(r.code!==0){
+      const last=r.err.trim().split('\n').filter(Boolean).pop()||'';
+      throw new Error(last?'MarkItDown : '+last.slice(0,300):'MarkItDown a échoué (code '+r.code+')');
+    }
+    const md=await desk.fs.readFile(outP,'utf8');
+    let saved=null;
+    if($('savemd').checked){
+      await desk.fs.mkdir(outDir,{recursive:true});
+      saved=await freePath(outDir,base(file.name).replace(/[\/\\:]/g,'_'));
+      await desk.fs.writeFile(saved,md,'utf8');
+    }
+    const warn=md.trim().length<20?"Presque aucun texte trouvé : ce fichier est probablement un scan (image).":'';
+    return {md,warn,saved};
+  }finally{desk.fs.rm(dir,{recursive:true,force:true}).catch(()=>{})}
+}
+async function findBin(){
+  for(const p of [`${home}/.local/bin/markitdown`,'/opt/homebrew/bin/markitdown','/usr/local/bin/markitdown'])
+    if(await desk.fs.exists(p).catch(()=>false))return p;
+  try{const r=await desk.childProcess.exec("zsh -lc 'command -v markitdown'");const p=r.stdout.trim().split('\n').pop();if(p&&p.startsWith('/'))return p}catch(e){}
+  return null;
+}
+function engine(state,html){
+  $('engine').className='engine '+state;
+  $('engtxt').innerHTML=html;
+}
+async function setupReal(){
+  try{
+    home=await desk.os.homedir();tmp=await desk.os.tmpdir();outDir=`${home}/Desktop/Markdown`;
+    bin=await findBin();
+    $('grant').hidden=true;
+    if(!bin){engine('bad','MarkItDown est introuvable sur ce Mac. Dans le Terminal : <code>pipx install --python /opt/homebrew/bin/python3.13 \'markitdown[all]\'</code> puis relance l\'app.');return}
+    real=true;$('save').hidden=true;$('opendir').hidden=false;$('optwrap').hidden=false;
+    engine('real','<b>Moteur : MarkItDown</b> — le même que dans le Terminal. Les .md sont rangés dans Bureau › Markdown.');
+    sync();
+  }catch(e){engine('bad','Impossible de lancer MarkItDown : '+String(e.message||e).replace(/[<>&]/g,''))}
+}
+function drawIcon(){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle='#16191c';g.beginPath();g.roundRect(8,8,240,240,54);g.fill();
+  g.fillStyle='#fff';g.beginPath();g.roundRect(58,40,112,150,12);g.fill();
+  g.fillStyle='#c3cad0';[70,92,114].forEach(y=>g.fillRect(78,y,72,10));g.fillRect(78,136,46,10);
+  g.fillStyle='#e8251a';g.beginPath();g.arc(176,182,48,0,7);g.fill();
+  g.fillStyle='#fff';g.font='700 46px Inter, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('M↓',176,184);
+  return c.toDataURL('image/png');
+}
+
+async function convert(f){
+  if(real)return realConvert(f);
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(ext==='pdf')return pdfToMd(await f.arrayBuffer());
+  if(ext==='docx')return docxToMd(await f.arrayBuffer());
+  if(['xlsx','xls','xlsm','ods'].includes(ext))return sheetToMd(await f.arrayBuffer());
+  if(ext==='pptx')return pptxToMd(await f.arrayBuffer());
+  if(['csv','tsv'].includes(ext))return {md:table(parseCSV(await f.text()))};
+  if(['html','htm'].includes(ext))return {md:(await turndown()).turndown(await f.text())};
+  if(ext==='json'){const t=await f.text();let s=t;try{s=JSON.stringify(JSON.parse(t),null,2)}catch(e){}return {md:'```json\n'+s+'\n```'}}
+  if(ext==='xml')return {md:'```xml\n'+(await f.text())+'\n```'};
+  if(['txt','md','markdown'].includes(ext))return {md:await f.text()};
+  if(ext==='doc'||ext==='ppt')throw new Error("Ancien format Office : réenregistre-le en ."+ext+"x");
+  throw new Error("Format non pris en charge");
+}
+
+/* ---------- Interface ---------- */
+const base=n=>n.replace(/\.[^.]+$/,'');
+function combined(){return files.filter(f=>f.md).map(f=>`# ${f.name}\n\n${f.md}`).join('\n\n---\n\n')}
+function render(){
+  $('empty').style.display=files.length?'none':'';
+  $('list').innerHTML='';
+  for(const f of files){
+    const li=document.createElement('li');li.className=view===f.id?'sel':'';li.tabIndex=0;
+    const nm=document.createElement('span');nm.className='nm';nm.textContent=f.name;
+    const st=document.createElement('span');
+    st.className='st '+({ok:'ok',err:'err',warn:'warn'}[f.status]||'');
+    st.textContent={wait:'en attente',run:'conversion…',ok:'✓ converti',warn:'⚠ peu de texte',err:'✕ erreur'}[f.status];
+    li.append(nm,st);li.onclick=li.onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;view=f.id;sync()};
+    $('list').appendChild(li);
+  }
+  const sel=$('view');sel.innerHTML='';
+  const o=document.createElement('option');o.value='all';o.textContent=`Tous les fichiers (${files.filter(f=>f.md).length})`;sel.appendChild(o);
+  for(const f of files){const op=document.createElement('option');op.value=f.id;op.textContent=f.name;sel.appendChild(op)}
+  sel.value=view;
+}
+function sync(){
+  render();
+  const f=files.find(x=>x.id===view);
+  const md=f?(f.md||''):combined();
+  $('out').value=md;
+  $('title').textContent=f?f.name:'Résultat';
+  const w=$('warn');const msg=f?(f.err||f.warn):'';
+  w.style.display=msg?'block':'none';w.textContent=msg||'';
+  $('stat').textContent=md?`${md.length.toLocaleString('fr-FR')} caractères · ${md.split('\n').length.toLocaleString('fr-FR')} lignes`:'—';
+  $('copy').disabled=$('save').disabled=!md;$('clear').disabled=!files.length;
+  $('reveal').hidden=!(f&&f.saved);
+}
+async function add(list){
+  const fresh=[...list].map(file=>({id:'f'+(++uid),name:file.name,file,status:'wait',md:''}));
+  if(!fresh.length)return;
+  files.push(...fresh);if(fresh.length===1)view=fresh[0].id;sync();
+  for(const f of fresh){
+    f.status='run';sync();
+    try{const r=await convert(f.file);f.md=(r.md||'').trim();f.warn=r.warn||'';f.saved=r.saved||null;f.status=f.warn?'warn':'ok'}
+    catch(e){f.status='err';f.err=e.message||String(e)}
+    sync();
+  }
+}
+const drop=$('drop'),pick=$('pick');
+drop.onclick=()=>pick.click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick.click()}};
+pick.onchange=()=>{add(pick.files);pick.value=''};
+['dragenter','dragover'].forEach(t=>window.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>window.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)drop.classList.remove('on')}));
+window.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length)add(e.dataTransfer.files)});
+$('view').onchange=e=>{view=e.target.value;sync()};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('out').value);$('msg').textContent='Copié dans le presse-papiers'}
+  catch(e){$('out').select();$('msg').textContent='Sélectionné : fais Cmd + C'}
+  setTimeout(()=>$('msg').textContent='',2500);
+};
+$('save').onclick=async()=>{
+  const f=files.find(x=>x.id===view);
+  const name=(f?base(f.name):'conversion')+'.md';
+  try{await downloads.save({filename:name,data:$('out').value});$('msg').textContent='Enregistré : '+name}
+  catch(e){$('msg').textContent='Téléchargement annulé'}
+};
+$('clear').onclick=()=>{files.length=0;view='all';sync()};
+sync();
+
+$('reveal').onclick=()=>{const f=files.find(x=>x.id===view);if(f?.saved)desk.shell.showItemInFolder(f.saved).catch(()=>{})};
+$('opendir').onclick=async()=>{try{await desk.fs.mkdir(outDir,{recursive:true});await desk.shell.openPath(outDir)}catch(e){}};
+$('grant').onclick=async()=>{
+  try{const r=await desk.permissions.request(['full-access']);
+    if(r['full-access']==='granted')setupReal();
+    else if(r['full-access']==='denied'){$('grant').textContent='Gérer les autorisations';$('grant').onclick=()=>desk.permissions.manage().then(async()=>{if(await desk.permissions.state('full-access')==='granted')setupReal()}).catch(()=>{})}
+  }catch(e){}
+};
+
+(async()=>{
+  try{
+    const c=window.claude;if(!c?.use)return;
+    desk=await c.use('desktop');
+    if(desk?.fs){
+      desk.app.dock.setIcon(drawIcon()).catch(()=>{});
+      const st=await desk.permissions.state('full-access');
+      if(st==='granted'){setupReal();return}
+      if(st==='unavailable'){engine('bad','L\'accès au Mac est indisponible pour cette app : conversion simplifiée dans le navigateur.');return}
+      engine('','Clique sur <b>Autoriser MarkItDown</b> pour utiliser le vrai MarkItDown installé sur ton Mac (une seule fois).');
+      $('grant').hidden=false;
+      if(st==='denied'){$('grant').textContent='Gérer les autorisations';$('grant').onclick=()=>desk.permissions.manage().then(async()=>{if(await desk.permissions.state('full-access')==='granted')setupReal()}).catch(()=>{})}
+      return;
+    }
+    c.use('downloads').then(d=>{if(d&&!real){downloads=d;$('save').hidden=false}}).catch(()=>{});
+    if(desk?.install){const s=await desk.install.state();
+      if(s==='available'){$('install').hidden=false;$('install').onclick=()=>desk.install.request().catch(()=>{})}
+      else if(s==='installed'&&desk.install.open){$('install').hidden=false;$('install').textContent='Ouvrir l\'app';$('install').onclick=()=>desk.install.open().catch(()=>{})}}
+  }catch(e){}
+})();
+}
+</script>
+</body>
+</html>
